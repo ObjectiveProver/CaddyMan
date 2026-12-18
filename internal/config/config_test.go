@@ -59,7 +59,7 @@ func TestLoadSaveKeepsTilde(t *testing.T) {
 	if !strings.HasPrefix(c.ServicemanConfigPath(), "/") {
 		t.Errorf("ServicemanConfigPath = %q", c.ServicemanConfigPath())
 	}
-	if got := c.CaddyFile(c.Sites[0]); got != "/etc/caddy/caddyman/a.home.arpa.caddy" {
+	if got := c.CaddyFile(c.Sites[0]); got != "/etc/caddy/conf.d/a.home.arpa.caddy" {
 		t.Errorf("CaddyFile = %q", got)
 	}
 	if got, want := c.LocalFile(c.Sites[0]), filepath.Join(Dir(), "sites", "a.home.arpa.caddy"); got != want {
@@ -167,7 +167,7 @@ func TestValidation(t *testing.T) {
 }
 
 func TestNormalizeUpstream(t *testing.T) {
-	if got := NormalizeUpstream(" 8096 "); got != "localhost:8096" {
+	if got := NormalizeUpstream(" 8096 "); got != "127.0.0.1:8096" {
 		t.Errorf("got %q", got)
 	}
 	if got := NormalizeUpstream("nas:80"); got != "nas:80" {

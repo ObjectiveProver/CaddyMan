@@ -7,11 +7,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ObjectiveProver/whodis"
+	"github.com/ObjectiveProver/whodis/configfile"
 	tea "github.com/charmbracelet/bubbletea"
 
 	"caddyman/internal/caddy"
 	"caddyman/internal/config"
-	"caddyman/internal/serviceinfo"
 	"caddyman/internal/services"
 )
 
@@ -40,13 +41,13 @@ type Model struct {
 	// tracked are ServiceMan's services, offered by the site form.
 	units   map[string]services.State
 	tracked []services.Unit
-	// info is what the tracked services' binaries said with caddyman-info,
+	// info is what the tracked services' binaries said with whodis,
 	// by key (serviceInfosCmd); infoFor is the tracked list it was asked for.
 	// infoCache keeps binaries from being run again until they or their
 	// config change (nil: no caching).
-	info      map[string]*serviceinfo.Info
+	info      map[string]*whodis.Info
 	infoFor   string
-	infoCache *serviceinfo.Cache
+	infoCache *whodis.Cache
 	// refreshSeq numbers status refreshes; statusSeq is the newest one shown.
 	refreshSeq, statusSeq int
 
@@ -76,11 +77,11 @@ func Run() error {
 	if err != nil {
 		return err
 	}
-	m := &Model{cfg: cfg, infoCache: &serviceinfo.Cache{}}
+	m := &Model{cfg: cfg, infoCache: &whodis.Cache{}}
 	if len(cfg.Sites) == 0 {
 		m.setMsg("No sites yet — press c to add one, ? for help")
 	}
-	if v, err := config.FileVersion(config.Path()); err == nil && v < config.CurrentVersion {
+	if v, err := configfile.FileVersion(config.Path()); err == nil && v < config.CurrentVersion {
 		m.setErr("Your config is version %d, current is %d — run `caddyman config update` to add the new settings", v, config.CurrentVersion)
 	}
 	_, err = tea.NewProgram(m, tea.WithAltScreen()).Run()

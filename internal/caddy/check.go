@@ -21,7 +21,7 @@ type Check struct {
 var reImport = regexp.MustCompile(`^\s*import\s+(\S+)`)
 
 // Hookup is what the main Caddyfile says about CaddyMan's sites: the line
-// importing the sites directory and the line defining the trusted snippet
+// importing the sites directory and the line defining the (auth) snippet
 // (0 when missing).
 type Hookup struct {
 	ImportLine, SnippetLine int
@@ -66,7 +66,7 @@ func CheckSetup(c *config.Config) []Check {
 
 	bin, err := Find(c.CaddyBinPath())
 	if err != nil {
-		add(false, err.Error(), "install Caddy as a normal system service, e.g. from Caddy's apt repository (caddyserver.com/docs/install)")
+		add(false, err.Error(), "install Caddy as a normal system service, e.g. sudo pacman -S caddy (caddyserver.com/docs/install)")
 	} else {
 		v, _ := Version(bin)
 		add(true, fmt.Sprintf("caddy %s is installed (%s)", v, bin), "")
@@ -81,31 +81,27 @@ func CheckSetup(c *config.Config) []Check {
 	dir := c.CaddySitesDirPath()
 
 	cf := c.CaddyfilePath()
-	rel := filepath.Base(dir) + "/*.caddy"
-	if filepath.Dir(dir) != filepath.Dir(cf) {
-		rel = dir + "/*.caddy"
-	}
-	h, err := FindHookup(cf, dir, c.TrustedSnippet)
+	h, err := FindHookup(cf, dir, config.AuthSnippet)
 	switch {
 	case err != nil:
 		add(false, "can't read "+cf+": "+err.Error(), "check caddyfile in "+config.Tilde(config.Path()))
 	case h.ImportLine == 0:
-		add(false, cf+" doesn't import CaddyMan's sites", "add this line to it, after your snippets: import "+rel)
+		add(false, cf+" doesn't import CaddyMan's sites", "add this line to it, after your snippets: import "+filepath.Join(dir, "*"))
 	default:
 		add(true, fmt.Sprintf("%s imports CaddyMan's sites (line %d)", cf, h.ImportLine), "")
 	}
 	if err == nil {
 		used := false
 		for _, s := range c.Sites {
-			used = used || s.TrustedOnly
+			used = used || s.Password
 		}
-		snip := "(" + c.TrustedSnippet + ")"
+		snip := "(" + config.AuthSnippet + ")"
 		switch {
 		case h.SnippetLine == 0 && used:
-			add(false, cf+" doesn't define the "+snip+" snippet that Trusted only sites import",
-				"define it before the import line, e.g.: "+snip+" { @untrusted not remote_ip private_ranges; respond @untrusted 403 }")
+			add(false, cf+" doesn't define the "+snip+" snippet that Password sites import",
+				"define it before the import line: "+snip+" { basic_auth { <user> <hash from caddy hash-password> } }")
 		case h.SnippetLine == 0:
-			add(true, cf+" doesn't define "+snip+" (only needed for Trusted only sites)", "")
+			add(true, cf+" doesn't define "+snip+" (only needed for Password sites)", "")
 		case h.ImportLine != 0 && h.SnippetLine > h.ImportLine:
 			add(false, snip+" is defined after the import line, so the sites can't use it",
 				fmt.Sprintf("move the import (line %d) below the snippet (line %d)", h.ImportLine, h.SnippetLine))

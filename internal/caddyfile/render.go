@@ -37,8 +37,8 @@ func Site(c *config.Config, s config.Site) string {
 	if s.HTTPS {
 		line("tls internal")
 	}
-	if s.TrustedOnly {
-		line("import %s", Quote(c.TrustedSnippet))
+	if s.Password {
+		line("import %s", config.AuthSnippet)
 	}
 	if s.RedirectRoot != "" {
 		line("redir / %s", Quote(s.RedirectRoot))
@@ -50,7 +50,7 @@ func Site(c *config.Config, s config.Site) string {
 	default:
 		up := config.NormalizeUpstream(s.Upstream)
 		if up == "" || s.IsAuto() { // auto: resolved before files are written
-			up = "localhost:PORT"
+			up = "127.0.0.1:PORT"
 		}
 		line("reverse_proxy %s", Quote(up))
 	}

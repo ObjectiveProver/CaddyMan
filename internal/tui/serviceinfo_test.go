@@ -7,12 +7,12 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"caddyman/internal/config"
-	"caddyman/internal/serviceinfo"
 	"caddyman/internal/services"
+	"github.com/ObjectiveProver/whodis"
 )
 
-func info(name string, port int, https, trusted bool, redirect string) *serviceinfo.Info {
-	i := &serviceinfo.Info{Version: 1, Name: name, Proxy: serviceinfo.Proxy{HTTPS: https, TrustedOnly: trusted, RedirectRoot: redirect}}
+func info(name string, port int, https, password bool, redirect string) *whodis.Info {
+	i := &whodis.Info{Version: 1, Name: name, Proxy: whodis.Proxy{HTTPS: https, Password: password, RedirectRoot: redirect}}
 	if port > 0 {
 		i.Port = &port
 	}
@@ -25,12 +25,12 @@ func TestNewSiteFilledFromServiceInfo(t *testing.T) {
 	f := m.form
 	f.get("service").setChoice("user/jellyfin.service")
 	f.choiceChanged(m, f.get("service")) // not known as autoconfigurable yet: Upstream from ServiceMan's health URL
-	if got := f.val("upstream"); got != "localhost:8096" || f.upAuto {
+	if got := f.val("upstream"); got != "127.0.0.1:8096" || f.upAuto {
 		t.Fatalf("upstream from the health URL = %q (auto %v)", got, f.upAuto)
 	}
 	f.get("redirect").ti.SetValue("/mine/") // typed while the binary answers
 	m.update(serviceInfoMsg{f, "user/jellyfin.service", info("bookshelf", 20001, false, false, "/web/")})
-	for id, want := range map[string]string{"name": "bookshelf", "upstream": "auto", "https": "no", "trusted": "no", "redirect": "/mine/"} {
+	for id, want := range map[string]string{"name": "bookshelf", "upstream": "auto", "https": "no", "password": "no", "redirect": "/mine/"} {
 		if got := f.val(id); got != want {
 			t.Errorf("%s = %q, want %q", id, got, want)
 		}
@@ -42,7 +42,7 @@ func TestNewSiteFilledFromServiceInfo(t *testing.T) {
 		t.Errorf("auto Upstream not described:\n%s", v)
 	}
 	m.showPreview = true
-	if v, _ := view(m); !strings.Contains(v, "reverse_proxy localhost:20001") {
+	if v, _ := view(m); !strings.Contains(v, "reverse_proxy 127.0.0.1:20001") {
 		t.Errorf("preview doesn't show the service's port:\n%s", v)
 	}
 
@@ -68,7 +68,7 @@ func TestNewSiteFilledFromServiceInfo(t *testing.T) {
 		t.Errorf("unknown service: auto %v, upstream %q", f.upAuto, f.val("upstream"))
 	}
 	m.update(serviceInfoMsg{f, "system/nginx.service", info("nginx", 20002, true, true, "")})
-	for id, want := range map[string]string{"name": "books", "upstream": "auto", "https": "yes", "trusted": "yes", "redirect": "/mine/"} {
+	for id, want := range map[string]string{"name": "books", "upstream": "auto", "https": "yes", "password": "yes", "redirect": "/mine/"} {
 		if got := f.val(id); got != want {
 			t.Errorf("after switching, %s = %q, want %q", id, got, want)
 		}

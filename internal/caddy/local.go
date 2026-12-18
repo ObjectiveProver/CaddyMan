@@ -201,11 +201,31 @@ func checkSites(c *config.Config) error {
 	return nil
 }
 
+// foreignFiles is the files that the import glob pat matches and that
+// CaddyMan didn't write, such as hand-written sites in a shared conf.d.
+// Files it can't read are left out, as `caddy adapt` would stop at them.
+func foreignFiles(pat string) []string {
+	paths, _ := filepath.Glob(pat)
+	var out []string
+	for _, p := range paths {
+		if st, err := os.Stat(p); err != nil || !st.Mode().IsRegular() {
+			continue
+		}
+		b, err := os.ReadFile(p)
+		if err != nil || bytes.HasPrefix(b, []byte(caddyfile.Marker)) {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
 var reImportLine = regexp.MustCompile(`^(\s*import\s+)(\S+)(.*)$`)
 var reSnippetDef = regexp.MustCompile(`^\s*\(([^)\s]+)\)`)
 
 // checkFile writes ~/.config/caddyman/.check/Caddyfile: your main Caddyfile
-// with its import of caddy_sites_dir taken out, its other relative imports
+// with its import of caddy_sites_dir narrowed to the files there that
+// CaddyMan didn't write (see foreignFiles), its other relative imports
 // made absolute (they're relative to the main Caddyfile's directory), and
 // an import of CaddyMan's own site files added at the end, after your
 // snippets. Adapting it checks the sites as Caddy would see them after
@@ -234,7 +254,12 @@ func checkFile(c *config.Config) (string, error) {
 				abs = filepath.Join(filepath.Dir(main), arg)
 			}
 			if ok, _ := filepath.Match(abs, probe); ok {
-				continue // CaddyMan's sites: replaced by the local ones below
+				// CaddyMan's sites, replaced by the local ones below. The
+				// directory can be shared (conf.d), so keep the rest.
+				for _, f := range foreignFiles(abs) {
+					out.WriteString(m[1] + caddyfile.Quote(f) + m[3] + "\n")
+				}
+				continue
 			}
 			line = m[1] + caddyfile.Quote(abs) + m[3]
 		}

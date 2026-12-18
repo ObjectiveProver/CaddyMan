@@ -8,7 +8,7 @@ import (
 )
 
 func testConfig() *config.Config {
-	return &config.Config{DomainSuffix: "home.arpa", TrustedSnippet: "trusted_only"}
+	return &config.Config{DomainSuffix: "home.arpa"}
 }
 
 func TestSite(t *testing.T) {
@@ -17,11 +17,11 @@ func TestSite(t *testing.T) {
 		site config.Site
 		want string
 	}{
-		{config.Site{Name: "jellyfin", Kind: config.Proxy, Upstream: "8096", HTTPS: true, TrustedOnly: true, RedirectRoot: "/web/"}, `jellyfin.home.arpa {
+		{config.Site{Name: "jellyfin", Kind: config.Proxy, Upstream: "8096", HTTPS: true, Password: true, RedirectRoot: "/web/"}, `jellyfin.home.arpa {
 	tls internal
-	import trusted_only
+	import auth
 	redir / /web/
-	reverse_proxy localhost:8096
+	reverse_proxy 127.0.0.1:8096
 }
 `},
 		{config.Site{Name: "docs", Kind: config.Static, Root: "/srv/my docs"}, `http://docs.home.arpa {
@@ -50,7 +50,7 @@ func TestFileStartsWithMarker(t *testing.T) {
 
 func TestSitePreviewPlaceholders(t *testing.T) {
 	got := Site(testConfig(), config.Site{Kind: config.Proxy, HTTPS: true})
-	if !strings.HasPrefix(got, "name.home.arpa {") || !strings.Contains(got, "reverse_proxy localhost:PORT") {
+	if !strings.HasPrefix(got, "name.home.arpa {") || !strings.Contains(got, "reverse_proxy 127.0.0.1:PORT") {
 		t.Errorf("empty site preview:\n%s", got)
 	}
 }

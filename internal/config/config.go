@@ -1,5 +1,6 @@
 // Package config holds CaddyMan's settings and sites (config.go, site.go),
-// where its files live (paths.go), and `caddyman config update` (merge.go).
+// and where its files live (paths.go). `caddyman config update` is the
+// whodis module's configfile.
 package config
 
 import (
@@ -11,9 +12,14 @@ import (
 	"sort"
 )
 
-// CurrentVersion is the config format version this build expects. Bump it
-// whenever a setting is added or removed (and in config.template.json).
+// CurrentVersion is the config format version this build expects. It stays
+// at 1 until CaddyMan reaches a stable release; after that, bump it whenever
+// a setting is added or removed (and in config.template.json).
 const CurrentVersion = 1
+
+// AuthSnippet is the snippet, defined in the main Caddyfile before the
+// import line, that a Password site imports: `(auth) { basic_auth { … } }`.
+const AuthSnippet = "auth"
 
 // Defaults for settings that are missing or empty. config.template.json
 // carries the same values (a test checks they match).
@@ -21,8 +27,7 @@ const (
 	DefaultDomainSuffix     = "home.arpa"
 	DefaultCaddyBin         = "caddy"
 	DefaultCaddyfile        = "/etc/caddy/Caddyfile"
-	DefaultCaddySitesDir    = "/etc/caddy/caddyman"
-	DefaultTrustedSnippet   = "trusted_only"
+	DefaultCaddySitesDir    = "/etc/caddy/conf.d"
 	DefaultRootCert         = "/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt"
 	DefaultServicemanConfig = "~/.config/serviceman/config.json"
 )
@@ -42,9 +47,6 @@ type Config struct {
 	// CaddySitesDir is where Apply changes copies the site files (as root)
 	// for Caddy to read; CaddyMan's own copies are in SitesDir().
 	CaddySitesDir string `json:"caddy_sites_dir"`
-	// TrustedSnippet is the snippet, defined in the main Caddyfile, that a
-	// "Trusted only" site imports.
-	TrustedSnippet string `json:"trusted_snippet"`
 	// RootCert is the root certificate of Caddy's internal CA.
 	RootCert string `json:"root_cert"`
 	// ServicemanConfig is ServiceMan's config, whose tracked services the
@@ -85,7 +87,6 @@ func (c *Config) applyDefaults() {
 	set(&c.CaddyBin, DefaultCaddyBin)
 	set(&c.Caddyfile, DefaultCaddyfile)
 	set(&c.CaddySitesDir, DefaultCaddySitesDir)
-	set(&c.TrustedSnippet, DefaultTrustedSnippet)
 	set(&c.RootCert, DefaultRootCert)
 	set(&c.ServicemanConfig, DefaultServicemanConfig)
 	if c.Sites == nil {

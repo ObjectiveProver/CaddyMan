@@ -41,7 +41,7 @@ func testModel(t *testing.T, sites ...config.Site) *Model {
 	}
 	return &Model{cfg: c, w: 110, h: 30, statusKnown: true, caddy: caddy.Status{Found: true, Running: true}, caddyVersion: "2.10.2",
 		tracked: []services.Unit{
-			{Name: "jellyfin.service", Scope: "user", URL: "http://localhost:8096/health"},
+			{Name: "jellyfin.service", Scope: "user", URL: "http://127.0.0.1:8096/health"},
 			{Name: "nginx.service", Scope: "system"},
 		},
 		units: map[string]services.State{"user/jellyfin.service": {Load: "loaded", Active: "active", Sub: "running"}},
@@ -75,9 +75,9 @@ func run(m *Model, cmd tea.Cmd) {
 
 func TestListView(t *testing.T) {
 	m := testModel(t,
-		config.Site{Name: "b", Enabled: true, Kind: config.Proxy, Upstream: "localhost:8096", HTTPS: true, TrustedOnly: true, RedirectRoot: "/web/",
+		config.Site{Name: "b", Enabled: true, Kind: config.Proxy, Upstream: "127.0.0.1:8096", HTTPS: true, Password: true, RedirectRoot: "/web/",
 			Service: "jellyfin.service", ServiceScope: "user"},
-		config.Site{Name: "a", Enabled: false, Kind: config.Proxy, Upstream: "localhost:3000"},
+		config.Site{Name: "a", Enabled: false, Kind: config.Proxy, Upstream: "127.0.0.1:3000"},
 	)
 	v, lines := view(m)
 	if len(lines) != m.h {
@@ -106,7 +106,7 @@ func TestListView(t *testing.T) {
 	if m.cursor != 1 {
 		t.Errorf("C-n past the end: cursor %d", m.cursor)
 	}
-	if v, _ := view(m); !strings.Contains(v, "https://b.home.arpa") || !strings.Contains(v, "reverse_proxy localhost:8096") ||
+	if v, _ := view(m); !strings.Contains(v, "https://b.home.arpa") || !strings.Contains(v, "reverse_proxy 127.0.0.1:8096") ||
 		!strings.Contains(v, "Service: jellyfin.service (user)  ● active") {
 		t.Errorf("details of b:\n%s", v)
 	}
@@ -157,7 +157,7 @@ func TestFormShowsFieldsForServes(t *testing.T) {
 	for _, fl := range m.form.fields {
 		ids = append(ids, fl.id)
 	}
-	if got := strings.Join(ids, " "); got != "service name serves upstream root redirect https trusted enabled" {
+	if got := strings.Join(ids, " "); got != "service name serves upstream root redirect https password enabled" {
 		t.Errorf("field order = %s", got)
 	}
 	if m.form.fields[m.form.focus].id != "service" {
@@ -211,7 +211,7 @@ func TestFormSaveAndEdit(t *testing.T) {
 		t.Errorf("service field:\n%s", v)
 	}
 	m.handleKey(runes(" ")) // jellyfin.service (user): fills Upstream from its health URL
-	if got := m.form.val("upstream"); got != "localhost:8096" {
+	if got := m.form.val("upstream"); got != "127.0.0.1:8096" {
 		t.Errorf("upstream from the service's URL = %q", got)
 	}
 	m.handleKey(keyCC)
@@ -220,7 +220,7 @@ func TestFormSaveAndEdit(t *testing.T) {
 		t.Fatalf("form still open: %q / %q", m.msg, m.form.err)
 	}
 	c, _ := config.Load()
-	if len(c.Sites) != 1 || c.Sites[0].Upstream != "localhost:8096" || !c.Sites[0].HTTPS || !c.Sites[0].TrustedOnly || !c.Sites[0].Enabled ||
+	if len(c.Sites) != 1 || c.Sites[0].Upstream != "127.0.0.1:8096" || !c.Sites[0].HTTPS || !c.Sites[0].Password || !c.Sites[0].Enabled ||
 		c.Sites[0].Service != "jellyfin.service" || c.Sites[0].ServiceScope != "user" {
 		t.Fatalf("saved sites = %+v", c.Sites)
 	}
@@ -232,13 +232,13 @@ func TestFormSaveAndEdit(t *testing.T) {
 		t.Error("saving a site reached Caddy's directory")
 	}
 	b, err := os.ReadFile(c.LocalFile(c.Sites[0]))
-	if err != nil || !strings.Contains(string(b), "app.home.arpa {") || !strings.Contains(string(b), "import trusted_only") {
+	if err != nil || !strings.Contains(string(b), "app.home.arpa {") || !strings.Contains(string(b), "import auth") {
 		t.Errorf("site file (%v):\n%s", err, b)
 	}
 
 	// Edit: rename it.
 	m.handleKey(runes("e"))
-	if m.form == nil || m.form.orig != "app.home.arpa" || m.form.val("upstream") != "localhost:8096" || m.form.val("service") != "user/jellyfin.service" {
+	if m.form == nil || m.form.orig != "app.home.arpa" || m.form.val("upstream") != "127.0.0.1:8096" || m.form.val("service") != "user/jellyfin.service" {
 		t.Fatalf("edit form = %+v", m.form)
 	}
 	m.handleKey(keyCN) // Name (the cursor at its start)

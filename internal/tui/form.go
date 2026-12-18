@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/ObjectiveProver/whodis"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
 	"caddyman/internal/caddyfile"
 	"caddyman/internal/config"
-	"caddyman/internal/serviceinfo"
 	"caddyman/internal/services"
 )
 
@@ -64,7 +64,7 @@ type form struct {
 	// may be filled in again, one changed by hand is kept.
 	initial, auto map[string]string
 
-	// autoFrom names the service whose caddyman-info filled in the form
+	// autoFrom names the service whose whodis filled in the form
 	// ("" until one did), shown in the top bar.
 	autoFrom string
 
@@ -80,7 +80,7 @@ const noService = ""
 // serviceField offers ServiceMan's tracked services, plus the site's own
 // service when ServiceMan doesn't track it. info marks the autoconfigurable
 // ones (by key).
-func serviceField(tracked []services.Unit, s *config.Site, info map[string]*serviceinfo.Info) *field {
+func serviceField(tracked []services.Unit, s *config.Site, info map[string]*whodis.Info) *field {
 	f := &field{id: "service", label: "Service", choices: []string{noService}}
 	for _, u := range tracked {
 		f.choices = append(f.choices, u.Key())
@@ -99,8 +99,8 @@ func serviceField(tracked []services.Unit, s *config.Site, info map[string]*serv
 
 // labelServices (re)writes the Service field's labels and help: each unit,
 // whether ServiceMan tracks it, and whether it's autoconfigurable (it
-// answers caddyman-info) and has its port yet.
-func (f *field) labelServices(tracked []services.Unit, info map[string]*serviceinfo.Info) {
+// answers whodis) and has its port yet.
+func (f *field) labelServices(tracked []services.Unit, info map[string]*whodis.Info) {
 	isTracked := map[string]bool{}
 	for _, u := range tracked {
 		isTracked[u.Key()] = true
@@ -150,7 +150,7 @@ func newFields(c *config.Config, svc *field) []*field {
 		text("root", "Directory", "The directory to serve (Caddy's user must be able to read it)"),
 		text("redirect", "Redirect / to", "Optional: send requests for / there, e.g. /web/"),
 		choice("https", "HTTPS", "Certificate from Caddy's own CA (devices must trust its root certificate)", "yes", "no"),
-		choice("trusted", "Trusted only", "Imports ("+c.TrustedSnippet+") from your Caddyfile: only trusted clients get in", "yes", "no"),
+		choice("password", "Password", "Imports ("+config.AuthSnippet+") from your Caddyfile: Caddy asks for the password before anything reaches the app", "yes", "no"),
 		choice("enabled", "Enabled", "A disabled site stays in the list but not in Caddy's config", "yes", "no"),
 	}
 }
@@ -167,7 +167,7 @@ func (m *Model) openForm(s *config.Site) tea.Cmd {
 		f.get("upstream").ti.SetValue(s.Upstream)
 		f.get("root").ti.SetValue(s.Root)
 		f.get("https").setBool(s.HTTPS)
-		f.get("trusted").setBool(s.TrustedOnly)
+		f.get("password").setBool(s.Password)
 		f.get("redirect").ti.SetValue(s.RedirectRoot)
 		f.get("enabled").setBool(s.Enabled)
 		f.upAuto = s.IsAuto()
@@ -227,7 +227,7 @@ func (f *form) site() config.Site {
 		Enabled:      f.val("enabled") == "yes",
 		Kind:         config.Proxy,
 		HTTPS:        f.val("https") == "yes",
-		TrustedOnly:  f.val("trusted") == "yes",
+		Password:     f.val("password") == "yes",
 		RedirectRoot: f.val("redirect"),
 	}
 	if scope, unit, ok := strings.Cut(f.val("service"), "/"); ok {
@@ -348,7 +348,7 @@ func (f *form) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 // choiceChanged follows a new choice. Picking an autoconfigurable service
 // makes Upstream auto; picking another one fills in Upstream from its health
 // URL in ServiceMan (when Upstream is empty or was filled in for another
-// service). Then the service's binary is asked for caddyman-info.
+// service). Then the service's binary is asked for whodis.
 func (f *form) choiceChanged(m *Model, fl *field) tea.Cmd {
 	if fl.id != "service" {
 		return nil

@@ -23,7 +23,7 @@ type Site struct {
 	Name    string `json:"name"`
 	Enabled bool   `json:"enabled"`
 	Kind    Kind   `json:"kind"`
-	// Upstream is host:port (or a bare port, meaning localhost) for a
+	// Upstream is host:port (or a bare port, meaning 127.0.0.1) for a
 	// proxy site; an http:// or https:// prefix is kept.
 	Upstream string `json:"upstream,omitempty"`
 	// Root is the directory a static site serves.
@@ -31,8 +31,9 @@ type Site struct {
 	// HTTPS serves the site with a certificate from Caddy's internal CA;
 	// off serves plain HTTP.
 	HTTPS bool `json:"https"`
-	// TrustedOnly imports the main Caddyfile's trusted snippet.
-	TrustedOnly bool `json:"trusted_only"`
+	// Password imports the main Caddyfile's (auth) snippet: Caddy asks for
+	// the password before anything reaches the app.
+	Password bool `json:"password"`
 	// RedirectRoot, when set, redirects requests for exactly "/" there.
 	RedirectRoot string `json:"redirect_root,omitempty"`
 	// Service is the systemd unit running the app behind the site, and
@@ -42,7 +43,7 @@ type Site struct {
 }
 
 // AutoUpstream is the Upstream of a site that follows its service's port:
-// the service answers caddyman-info, and its port is looked up whenever the
+// the service answers whodis, and its port is looked up whenever the
 // site's file is written.
 const AutoUpstream = "auto"
 
@@ -85,11 +86,13 @@ func (s Site) Target() string {
 	return NormalizeUpstream(s.Upstream)
 }
 
-// NormalizeUpstream turns a bare port into localhost:<port>.
+// NormalizeUpstream turns a bare port into 127.0.0.1:<port>. Never
+// localhost: it may resolve to ::1 first, while the servers listen on
+// 127.0.0.1 only.
 func NormalizeUpstream(u string) string {
 	u = strings.TrimSpace(u)
 	if _, err := strconv.Atoi(u); err == nil {
-		return "localhost:" + u
+		return "127.0.0.1:" + u
 	}
 	return u
 }
@@ -128,7 +131,7 @@ func ValidUpstream(u string) error {
 	}
 	host, port, err := net.SplitHostPort(hp)
 	if err != nil || host == "" || strings.ContainsAny(host, "/ ") {
-		return fmt.Errorf("Upstream %q: write it as host:port, e.g. localhost:8096, or just the port", u)
+		return fmt.Errorf("Upstream %q: write it as host:port, e.g. 127.0.0.1:8096, or just the port", u)
 	}
 	if p, err := strconv.Atoi(port); err != nil || p < 1 || p > 65535 {
 		return fmt.Errorf("Upstream %q: the port must be a number from 1 to 65535", u)

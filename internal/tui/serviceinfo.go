@@ -5,15 +5,15 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ObjectiveProver/whodis"
 	tea "github.com/charmbracelet/bubbletea"
 
 	"caddyman/internal/config"
-	"caddyman/internal/serviceinfo"
 	"caddyman/internal/services"
 )
 
-// A server with a `caddyman-info` subcommand describes itself as JSON: its
-// name, port and suggested HTTPS, Trusted only and Redirect values. Such a
+// A server with a `whodis` subcommand describes itself as JSON: its
+// name, port and suggested HTTPS, Password and Redirect values. Such a
 // service is autoconfigurable: the Service field says so, and picking it
 // makes the site's Upstream auto (it follows the service's port, looked up
 // whenever the site's file is written) and fills in a new site.
@@ -22,15 +22,15 @@ import (
 type serviceInfoMsg struct {
 	f    *form
 	key  string // the service's key, "<scope>/<unit>"
-	info *serviceinfo.Info
+	info *whodis.Info
 }
 
 // serviceInfosMsg is what each tracked service's binary said, by key (the
-// services without caddyman-info are left out).
-type serviceInfosMsg map[string]*serviceinfo.Info
+// services without whodis are left out).
+type serviceInfosMsg map[string]*whodis.Info
 
 // queryServiceInfo asks the binary behind unit u, off the UI goroutine.
-func queryServiceInfo(f *form, u services.Unit, cache *serviceinfo.Cache) tea.Cmd {
+func queryServiceInfo(f *form, u services.Unit, cache *whodis.Cache) tea.Cmd {
 	return func() tea.Msg {
 		bin := services.Binary(u)
 		if bin == "" {
@@ -83,7 +83,7 @@ func (m *Model) applyServiceInfo(msg serviceInfoMsg) {
 		return
 	}
 	if m.info == nil {
-		m.info = map[string]*serviceinfo.Info{}
+		m.info = map[string]*whodis.Info{}
 	}
 	m.info[msg.key] = info
 	f.get("service").labelServices(m.tracked, m.info)
@@ -114,7 +114,7 @@ func (m *Model) applyServiceInfo(msg serviceInfoMsg) {
 	for id, v := range map[string]string{
 		"name":     info.Name,
 		"https":    yesNo[info.Proxy.HTTPS],
-		"trusted":  yesNo[info.Proxy.TrustedOnly],
+		"password": yesNo[info.Proxy.Password],
 		"redirect": info.Proxy.RedirectRoot,
 	} {
 		if (v != "" || id == "redirect") && f.replaceable(id) {
@@ -122,17 +122,17 @@ func (m *Model) applyServiceInfo(msg serviceInfoMsg) {
 		}
 	}
 	if port == 0 {
-		m.setMsg("Filled in from %s %s; %s", name, serviceinfo.Command, noPort)
+		m.setMsg("Filled in from %s %s; %s", name, whodis.Command, noPort)
 		return
 	}
-	m.setMsg("Filled in from %s %s; Upstream follows its port, now %d", name, serviceinfo.Command, port)
+	m.setMsg("Filled in from %s %s; Upstream follows its port, now %d", name, whodis.Command, port)
 }
 
 // previewSite is s as its file will show it: an auto Upstream filled in
-// from its service's caddyman-info, when that's known.
+// from its service's whodis, when that's known.
 func (m *Model) previewSite(s config.Site) config.Site {
 	if i := m.info[s.ServiceKey()]; s.IsAuto() && i != nil && i.Port != nil && *i.Port > 0 {
-		s.Upstream = "localhost:" + strconv.Itoa(*i.Port)
+		s.Upstream = "127.0.0.1:" + strconv.Itoa(*i.Port)
 	}
 	return s
 }

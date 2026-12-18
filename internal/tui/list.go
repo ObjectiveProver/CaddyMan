@@ -110,7 +110,7 @@ func (m *Model) listView(w, h int) string {
 
 	cols := []column{
 		{"STATE", 5, 7}, {"TARGET", 22, 6}, {"SERVICE", 26, 5}, {"HTTPS", 5, 3},
-		{"TRUSTED", 7, 2}, {"REDIRECT", 10, 1},
+		{"PASSWORD", 8, 2}, {"REDIRECT", 10, 1},
 	}
 	siteW := func() int {
 		t := 3 // marker (2) + spare (1)
@@ -171,7 +171,7 @@ func (m *Model) listView(w, h int) string {
 			"STATE":    sGreen.Render("● on"),
 			"TARGET":   config.Tilde(s.Target()),
 			"HTTPS":    yesNo(s.HTTPS),
-			"TRUSTED":  yesNo(s.TrustedOnly),
+			"PASSWORD": yesNo(s.Password),
 			"REDIRECT": s.RedirectRoot,
 			"SERVICE":  m.serviceCell(s),
 		}

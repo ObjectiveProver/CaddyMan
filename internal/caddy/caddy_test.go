@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"caddyman/internal/caddyfile"
 	"caddyman/internal/config"
 )
 
@@ -73,7 +74,7 @@ func testConfig(t *testing.T) *config.Config {
 	etc := filepath.Join(t.TempDir(), "caddy")
 	os.MkdirAll(filepath.Join(etc, "snippets"), 0o755)
 	os.WriteFile(filepath.Join(etc, "Caddyfile"), []byte(
-		"{\n}\n(trusted_only) {\n\tabort\n}\nimport snippets/*.caddy\nimport trusted_only\nimport caddyman/*.caddy\n"), 0o644)
+		"{\n}\n(auth) {\n\tabort\n}\nimport snippets/*.caddy\nimport auth\nimport caddyman/*.caddy\n"), 0o644)
 	c, _ := config.Load()
 	c.Caddyfile = filepath.Join(etc, "Caddyfile")
 	c.CaddySitesDir = filepath.Join(etc, "caddyman")
@@ -97,6 +98,12 @@ func list(dir string) []string {
 
 func TestCheckFile(t *testing.T) {
 	c := testConfig(t)
+	// A shared directory: a hand-written site stays, CaddyMan's applied
+	// copy is replaced by the local one.
+	os.MkdirAll(c.CaddySitesDirPath(), 0o755)
+	mine := filepath.Join(c.CaddySitesDirPath(), "mine.caddy")
+	os.WriteFile(mine, []byte("mine.home.arpa {\n}\n"), 0o644)
+	os.WriteFile(filepath.Join(c.CaddySitesDirPath(), "a.home.arpa.caddy"), []byte(caddyfile.Marker+"\n"), 0o644)
 	path, err := checkFile(c)
 	if err != nil {
 		t.Fatal(err)
@@ -106,8 +113,9 @@ func TestCheckFile(t *testing.T) {
 	etc := filepath.Dir(c.CaddyfilePath())
 	for _, want := range []string{
 		"import " + filepath.Join(etc, "snippets/*.caddy") + "\n", // relative import made absolute
-		"import trusted_only\n",                                   // snippet import untouched
+		"import auth\n", // snippet import untouched
 		"import " + filepath.Join(config.SitesDir(), "*.caddy") + "\n",
+		"import " + mine + "\n", // hand-written file in Caddy's sites dir kept
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("check Caddyfile lacks %q:\n%s", want, got)
@@ -116,8 +124,8 @@ func TestCheckFile(t *testing.T) {
 	if strings.Contains(got, "caddyman/*.caddy") && !strings.Contains(got, config.SitesDir()) {
 		t.Errorf("Caddy's import of CaddyMan's sites wasn't replaced:\n%s", got)
 	}
-	if strings.Count(got, "import ") != 3 {
-		t.Errorf("want 3 imports (Caddy's sites import dropped):\n%s", got)
+	if strings.Count(got, "import ") != 4 {
+		t.Errorf("want 4 imports (Caddy's sites import narrowed to mine.caddy):\n%s", got)
 	}
 }
 
@@ -147,13 +155,13 @@ func TestSaveLocalAndPending(t *testing.T) {
 
 	// Rejected: the local files go back and the config isn't saved.
 	t.Setenv("FAKE_CADDY_FAIL", "bad site")
-	c.Find("a.home.arpa").Upstream = "localhost:99"
+	c.Find("a.home.arpa").Upstream = "127.0.0.1:99"
 	saved = 0
 	if _, err := SaveLocal(c, func() error { saved++; return nil }); err == nil || !strings.Contains(err.Error(), "bad site") {
 		t.Fatalf("SaveLocal = %v, want Caddy's error", err)
 	}
 	b, _ := os.ReadFile(c.LocalFile(*c.Find("a.home.arpa")))
-	if saved != 0 || !strings.Contains(string(b), "localhost:80") {
+	if saved != 0 || !strings.Contains(string(b), "127.0.0.1:80") {
 		t.Errorf("not rolled back (saved %d):\n%s", saved, b)
 	}
 
@@ -197,7 +205,7 @@ func TestDeploy(t *testing.T) {
 
 	// Delete b, change a; the reload fails: everything goes back.
 	c.Remove("b.home.arpa")
-	c.Find("a.home.arpa").Upstream = "localhost:99"
+	c.Find("a.home.arpa").Upstream = "127.0.0.1:99"
 	SaveLocal(c, nil)
 	if p, _ := Pending(c); strings.Join(p.Removed, " ") != "b.home.arpa" || strings.Join(p.Changed, " ") != "a.home.arpa" {
 		t.Errorf("Pending = %+v", p)
@@ -209,7 +217,7 @@ func TestDeploy(t *testing.T) {
 	if got := strings.Join(list(dst), " "); got != "a.home.arpa.caddy b.home.arpa.caddy mine.caddy" {
 		t.Errorf("after a failed apply: %s", got)
 	}
-	if b, _ := os.ReadFile(filepath.Join(dst, "a.home.arpa.caddy")); !strings.Contains(string(b), "localhost:80") {
+	if b, _ := os.ReadFile(filepath.Join(dst, "a.home.arpa.caddy")); !strings.Contains(string(b), "127.0.0.1:80") {
 		t.Errorf("a wasn't put back:\n%s", b)
 	}
 
@@ -248,13 +256,14 @@ func TestFindHookup(t *testing.T) {
 		text      string
 		imp, snip int
 	}{
-		{"{\n}\n(trusted_only) {\n\tabort\n}\nimport caddyman/*.caddy\n", 6, 3},
-		{"import " + sites + "/*.caddy\n(trusted_only) {\n}\n", 1, 2},
+		{"{\n}\n(auth) {\n\tabort\n}\nimport caddyman/*.caddy\n", 6, 3},
+		{"import " + sites + "/*.caddy\n(auth) {\n}\n", 1, 2},
 		{"import \"caddyman/*\"\n", 1, 0},
+		{"(auth) {\n}\nimport " + sites + "/*\n", 3, 1},
 		{"import other/*.caddy\n", 0, 0},
 	} {
 		os.WriteFile(cf, []byte(tc.text), 0o644)
-		h, err := FindHookup(cf, sites, "trusted_only")
+		h, err := FindHookup(cf, sites, "auth")
 		if err != nil || h.ImportLine != tc.imp || h.SnippetLine != tc.snip {
 			t.Errorf("FindHookup(%q) = %+v, %v; want import %d, snippet %d", tc.text, h, err, tc.imp, tc.snip)
 		}

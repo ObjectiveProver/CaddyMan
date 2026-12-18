@@ -9,6 +9,8 @@ import (
 	"os"
 	"strings"
 
+	"github.com/ObjectiveProver/whodis/configfile"
+
 	"caddyman/internal/caddy"
 	"caddyman/internal/config"
 	"caddyman/internal/hosts"
@@ -77,7 +79,7 @@ func main() {
 
 // warnOld warns when the config is older than this CaddyMan.
 func warnOld() {
-	if v, err := config.FileVersion(config.Path()); err == nil && v < config.CurrentVersion {
+	if v, err := configfile.FileVersion(config.Path()); err == nil && v < config.CurrentVersion {
 		fmt.Fprintf(os.Stderr, "caddyman: your config is version %d, current is %d — run `caddyman config update` to add the new settings\n", v, config.CurrentVersion)
 	}
 }
@@ -108,7 +110,7 @@ func list() error {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "note: can't tell which sites are applied: %v\n", err)
 	}
-	fmt.Printf("%-32s %-5s %-7s %-24s %-28s %-5s %-7s %s\n", "SITE", "STATE", "APPLIED", "TARGET", "SERVICE", "HTTPS", "TRUSTED", "REDIRECT")
+	fmt.Printf("%-32s %-5s %-7s %-24s %-28s %-5s %-8s %s\n", "SITE", "STATE", "APPLIED", "TARGET", "SERVICE", "HTTPS", "PASSWORD", "REDIRECT")
 	for _, s := range c.Sorted() {
 		svc := ""
 		if s.Service != "" {
@@ -118,8 +120,8 @@ func list() error {
 		if p.Has(c.Address(s)) {
 			applied = "no"
 		}
-		fmt.Printf("%-32s %-5s %-7s %-24s %-28s %-5s %-7s %s\n", c.Address(s), map[bool]string{true: "on", false: "off"}[s.Enabled], applied,
-			config.Tilde(s.Target()), dash(svc), flag(s.HTTPS, "yes"), flag(s.TrustedOnly, "yes"), dash(s.RedirectRoot))
+		fmt.Printf("%-32s %-5s %-7s %-24s %-28s %-5s %-8s %s\n", c.Address(s), map[bool]string{true: "on", false: "off"}[s.Enabled], applied,
+			config.Tilde(s.Target()), dash(svc), flag(s.HTTPS, "yes"), flag(s.Password, "yes"), dash(s.RedirectRoot))
 	}
 	if len(p.Removed) > 0 {
 		fmt.Printf("\nnot applied yet, still in Caddy: %s (deleted or disabled)\n", strings.Join(p.Removed, ", "))
@@ -232,48 +234,5 @@ func paths() error {
 }
 
 func configCmd(args []string) error {
-	const use = "usage: caddyman config version|update|path|template [CONFIG]"
-	if len(args) == 0 || len(args) > 2 {
-		return fmt.Errorf(use)
-	}
-	path := config.Path()
-	if len(args) == 2 {
-		path = config.ExpandTilde(args[1])
-	}
-	switch args[0] {
-	case "path":
-		fmt.Println(path)
-	case "template":
-		os.Stdout.Write(configTemplate)
-	case "version":
-		v, err := config.FileVersion(path)
-		if err != nil {
-			return err
-		}
-		switch {
-		case v < config.CurrentVersion:
-			fmt.Printf("%s: version %d, current is %d (caddyman config update adds the new settings)\n", config.Tilde(path), v, config.CurrentVersion)
-		case v > config.CurrentVersion:
-			fmt.Printf("%s: version %d, newer than this CaddyMan's %d\n", config.Tilde(path), v, config.CurrentVersion)
-		default:
-			fmt.Printf("%s: version %d (current)\n", config.Tilde(path), v)
-		}
-	case "update":
-		res, err := config.UpdateFromTemplate(path, configTemplate)
-		if err != nil {
-			return err
-		}
-		if len(res.Added) == 0 && res.OldVersion == res.NewVersion {
-			fmt.Printf("%s is up to date (version %d)\n", config.Tilde(path), res.NewVersion)
-			return nil
-		}
-		msg := fmt.Sprintf("updated %s: version %d → %d", config.Tilde(path), res.OldVersion, res.NewVersion)
-		if len(res.Added) > 0 {
-			msg += ", added " + strings.Join(res.Added, ", ")
-		}
-		fmt.Println(msg)
-	default:
-		return fmt.Errorf(use)
-	}
-	return nil
+	return configfile.Command(os.Stdout, "caddyman", args, config.Path(), configTemplate, config.CurrentVersion)
 }

@@ -8,7 +8,7 @@ import (
 	"caddyman/internal/config"
 )
 
-// stubAutoPort stands in for systemd and the services' caddyman-info.
+// stubAutoPort stands in for systemd and the services' whodis.
 func stubAutoPort(t *testing.T, ports map[string]int) *int {
 	t.Helper()
 	asked := new(int)
@@ -35,7 +35,7 @@ func TestAutoUpstream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := string(want["a.home.arpa.caddy"]); !strings.Contains(got, "reverse_proxy localhost:20001") {
+	if got := string(want["a.home.arpa.caddy"]); !strings.Contains(got, "reverse_proxy 127.0.0.1:20001") {
 		t.Errorf("auto site's file:\n%s", got)
 	}
 	if *asked != 1 {
